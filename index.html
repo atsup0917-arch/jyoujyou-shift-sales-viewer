@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="上々 本日">
+<meta name="theme-color" content="#045A7E">
+<title>上々 本日の売上・シフト</title>
+<style>
+  :root {
+    --bg: #0B1620;
+    --card: #11212e;
+    --card2: #0f2b3d;
+    --ink: #FFFFFF;
+    --gray: #A9C2CF;
+    --accent: #FED48C;
+    --line: rgba(255,255,255,0.08);
+    --good: #86DF9A;
+    --bad: #FF8A80;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    min-height: 100vh;
+  }
+  body { padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom)); }
+  header { padding-top: 16px; display: flex; align-items: center; justify-content: space-between; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; color: var(--gray); }
+  .refresh {
+    width: 34px; height: 34px; border-radius: 17px; border: none; background: var(--card);
+    color: var(--ink); font-size: 16px; display: flex; align-items: center; justify-content: center;
+  }
+  .refresh:active { opacity: 0.6; }
+  .tabs { display: flex; gap: 8px; margin: 14px 0; }
+  .tab {
+    flex: 1; padding: 10px 0; text-align: center; border-radius: 12px; border: none;
+    background: var(--card); color: var(--gray); font-size: 14px; font-weight: 600;
+  }
+  .tab.active { background: var(--accent); color: #1A1200; }
+  .card {
+    background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 13px; color: var(--gray); font-weight: 600; margin: 0 0 10px; }
+  .hero-row { display: flex; align-items: baseline; justify-content: space-between; }
+  .hero-label { font-size: 13px; color: var(--gray); }
+  .hero-value { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sub { font-size: 13px; color: var(--gray); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .pct-up { color: var(--good); }
+  .pct-down { color: var(--bad); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .tile { background: var(--card2); border-radius: 14px; padding: 10px 12px; }
+  .tile .k { font-size: 12px; color: var(--gray); }
+  .tile .v { font-size: 16px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .roster { list-style: none; margin: 0; padding: 0; }
+  .roster li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  .roster li:last-child { border-bottom: none; }
+  .roster .name { font-weight: 600; }
+  .roster .pos { color: var(--gray); font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .roster .time { color: var(--gray); font-variant-numeric: tabular-nums; }
+  .help-badge {
+    display: inline-block; font-size: 11px; color: #1A1200; background: var(--accent);
+    border-radius: 6px; padding: 1px 5px; margin-left: 6px; font-weight: 700;
+  }
+  .empty { color: var(--gray); font-size: 14px; text-align: center; padding: 18px 0; }
+  .state { text-align: center; padding: 60px 0; color: var(--gray); }
+  .updated { text-align: center; font-size: 12px; color: var(--gray); margin-top: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="dateLabel">読み込み中…</h1>
+  <button class="refresh" id="refreshBtn" aria-label="更新">⟳</button>
+</header>
+
+<div class="tabs" id="tabs" hidden></div>
+
+<div id="loading" class="state">読み込み中…</div>
+<div id="errorState" class="state" hidden>
+  取得に失敗しました<br><span id="errorMsg" style="font-size:12px"></span>
+</div>
+
+<div id="content" hidden>
+  <div class="card">
+    <h2 id="salesTitle">本日の売上</h2>
+    <div class="hero-row">
+      <div class="hero-value" id="heroValue">—</div>
+    </div>
+    <div class="sub" id="heroSub"></div>
+    <div class="sub" id="monthRow"></div>
+    <div class="grid2">
+      <div class="tile">
+        <div class="k">前年(同曜日)</div>
+        <div class="v" id="lastYearDaily">—</div>
+      </div>
+      <div class="tile">
+        <div class="k">今月累計</div>
+        <div class="v" id="monthActual">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="shiftTitle">本日のシフト</h2>
+    <ul class="roster" id="roster"></ul>
+    <div class="empty" id="rosterEmpty" hidden>本日は休み</div>
+  </div>
+
+  <div class="updated" id="updated"></div>
+</div>
+
+<script>
+const PROXY = "https://jyoujyou-shift-sales-proxy.jyoujyou-ordtest.workers.dev/095ba51022fd1e87e29d028c/today";
+const STORE_KEY = "jyoujyou-viewer-store";
+
+let data = null;
+let selectedStoreId = localStorage.getItem(STORE_KEY) || null;
+
+const el = id => document.getElementById(id);
+
+function yen(n) { return n == null ? "—" : n.toLocaleString("ja-JP") + "円"; }
+function man(n) { return n == null ? "—" : Math.round(n / 10000) + "万円"; }
+function pct(now, before) {
+  if (now == null || !(before > 0)) return null;
+  return Math.round((now / before - 1) * 1000) / 10;
+}
+function pctText(p) {
+  if (p == null) return "";
+  const sign = p > 0 ? "+" : p < 0 ? "" : "±";
+  return sign + p.toFixed(1) + "%";
+}
+function dateLabel(dateStr) {
+  const d = new Date(dateStr + "T12:00:00Z");
+  return new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", weekday: "short", timeZone: "UTC" }).format(d);
+}
+function timeLabel(a) { return (a.start || "") + "〜" + (a.end || ""); }
+
+function renderTabs() {
+  const tabsEl = el("tabs");
+  tabsEl.innerHTML = "";
+  tabsEl.hidden = data.stores.length <= 1;
+  data.stores.forEach(s => {
+    const b = document.createElement("button");
+    b.className = "tab" + (s.storeId === selectedStoreId ? " active" : "");
+    b.textContent = s.storeName;
+    b.onclick = () => { selectedStoreId = s.storeId; localStorage.setItem(STORE_KEY, s.storeId); renderStore(); };
+    tabsEl.appendChild(b);
+  });
+}
+
+function renderStore() {
+  renderTabs();
+  const store = data.stores.find(s => s.storeId === selectedStoreId) || data.stores[0];
+  if (!store) return;
+  selectedStoreId = store.storeId;
+
+  const sd = store.sales || {}, md = store.month || {}, sh = store.shift;
+  const actual = sd.actual ? sd.actual.incl : null;
+  const forecast = sd.forecast ? sd.forecast.incl : null;
+  const heroNow = actual ?? forecast;
+  const isActual = actual != null;
+
+  el("salesTitle").textContent = store.storeName + " の売上";
+  el("shiftTitle").textContent = store.storeName + " のシフト";
+  el("heroValue").textContent = man(heroNow);
+  el("heroSub").textContent = isActual ? "確定売上" : "予想売上(未確定)";
+
+  const monthPct = pct(md.actual, md.lastYear);
+  const monthRow = el("monthRow");
+  monthRow.innerHTML = "";
+  monthRow.append("今月累計(前日まで) " + man(md.actual) + " ");
+  if (monthPct != null) {
+    const span = document.createElement("span");
+    span.className = monthPct > 0 ? "pct-up" : monthPct < 0 ? "pct-down" : "";
+    span.textContent = pctText(monthPct) + "(前年同期間比)";
+    monthRow.appendChild(span);
+  }
+
+  el("lastYearDaily").textContent = sd.lastYearSameDate ? yen(sd.lastYearSameDate.incl) : "—";
+  el("monthActual").textContent = man(md.actual);
+
+  const rosterEl = el("roster"), emptyEl = el("rosterEmpty");
+  rosterEl.innerHTML = "";
+  const assigned = (sh && sh.assigned) || [];
+  if (!sh) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = "未公開";
+    rosterEl.hidden = true;
+  } else if (!assigned.length) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = "本日は休み";
+    rosterEl.hidden = true;
+  } else {
+    emptyEl.hidden = true;
+    rosterEl.hidden = false;
+    assigned
+      .slice()
+      .sort((a, b) => (a.start || "").localeCompare(b.start || ""))
+      .forEach(a => {
+        const li = document.createElement("li");
+        const left = document.createElement("span");
+        left.className = "name";
+        left.textContent = a.name;
+        if (a.position) { const p = document.createElement("span"); p.className = "pos"; p.textContent = a.position; left.appendChild(p); }
+        if (a.help) { const h = document.createElement("span"); h.className = "help-badge"; h.textContent = "応援"; left.appendChild(h); }
+        const right = document.createElement("span");
+        right.className = "time";
+        right.textContent = timeLabel(a);
+        li.appendChild(left);
+        li.appendChild(right);
+        rosterEl.appendChild(li);
+      });
+  }
+}
+
+async function load(force) {
+  el("refreshBtn").style.opacity = 0.4;
+  try {
+    const url = force ? PROXY + "?t=" + Date.now() : PROXY;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    data = await res.json();
+    el("dateLabel").textContent = dateLabel(data.date);
+    el("loading").hidden = true;
+    el("errorState").hidden = true;
+    el("content").hidden = false;
+    if (!selectedStoreId || !data.stores.some(s => s.storeId === selectedStoreId)) {
+      selectedStoreId = data.stores[0] && data.stores[0].storeId;
+    }
+    renderStore();
+    el("updated").textContent = "最終更新 " + new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  } catch (e) {
+    if (!data) {
+      el("loading").hidden = true;
+      el("errorState").hidden = false;
+      el("errorMsg").textContent = String(e.message || e);
+    }
+  } finally {
+    el("refreshBtn").style.opacity = 1;
+  }
+}
+
+el("refreshBtn").onclick = () => load(true);
+load(false);
+</script>
+</body>
+</html>
