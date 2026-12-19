@@ -183,7 +183,7 @@ function renderStore() {
     monthRow.appendChild(span);
   }
 
-  el("lastYearDaily").textContent = sd.lastYearSameDate ? yen(sd.lastYearSameDate.incl) : "—";
+  el("lastYearDaily").textContent = sd.lastYear ? yen(sd.lastYear.incl) : "—";
   el("monthActual").textContent = man(md.actual);
 
   const rosterEl = el("roster"), emptyEl = el("rosterEmpty");
