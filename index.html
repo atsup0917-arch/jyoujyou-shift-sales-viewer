@@ -40,6 +40,9 @@
     background: var(--card); color: var(--gray); font-size: 14px; font-weight: 600;
   }
   .tab.active { background: var(--accent); color: #1A1200; }
+  .daytabs { margin: 0 0 12px; gap: 6px; }
+  .daytabs .tab { padding: 7px 0; font-size: 12px; background: var(--card2); }
+  .daytabs .tab.active { background: var(--accent); color: #1A1200; }
   .card {
     background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 14px;
   }
@@ -112,6 +115,7 @@
 
     <div class="card">
       <h2 id="shiftTitle">本日のシフト</h2>
+      <div class="tabs daytabs" id="dayTabs"></div>
       <ul class="roster" id="roster"></ul>
       <div class="empty" id="rosterEmpty" hidden>本日は休み</div>
     </div>
@@ -126,6 +130,8 @@ const STORE_KEY = "jyoujyou-viewer-store";
 
 let data = null;
 let selectedStoreId = localStorage.getItem(STORE_KEY) || null;
+let selectedDayOffset = 0;
+const DAY_LABELS = ["今日", "明日", "明後日"];
 
 const el = id => document.getElementById(id);
 
@@ -165,6 +171,23 @@ function selectStore(storeId) {
   renderStore();
 }
 
+function selectDay(offset) {
+  selectedDayOffset = offset;
+  renderStore();
+}
+
+function renderDayTabs() {
+  const tabsEl = el("dayTabs");
+  tabsEl.innerHTML = "";
+  data.dates.forEach((date, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === selectedDayOffset ? " active" : "");
+    b.textContent = DAY_LABELS[i] || dateLabel(date);
+    b.onclick = () => selectDay(i);
+    tabsEl.appendChild(b);
+  });
+}
+
 function switchStore(direction) {
   if (!data || data.stores.length <= 1) return;
   const stores = data.stores;
@@ -179,14 +202,17 @@ function renderStore() {
   if (!store) return;
   selectedStoreId = store.storeId;
 
-  const sd = store.sales || {}, md = store.month || {}, sh = store.shift;
+  renderDayTabs();
+  const sd = store.sales || {}, md = store.month || {};
+  const shiftDate = data.dates[selectedDayOffset];
+  const sh = (store.shifts || {})[shiftDate];
   const actual = sd.actual ? sd.actual.incl : null;
   const forecast = sd.forecast ? sd.forecast.incl : null;
   const heroNow = actual ?? forecast;
   const isActual = actual != null;
 
   el("salesTitle").textContent = store.storeName + " の売上";
-  el("shiftTitle").textContent = store.storeName + " のシフト";
+  el("shiftTitle").textContent = store.storeName + " " + dateLabel(shiftDate) + " のシフト";
   el("heroValue").textContent = man(heroNow);
   el("heroSub").textContent = isActual ? "確定売上" : "予想売上(未確定)";
 
@@ -215,7 +241,7 @@ function renderStore() {
     rosterEl.hidden = true;
   } else if (!assigned.length) {
     emptyEl.hidden = false;
-    emptyEl.textContent = "本日は休み";
+    emptyEl.textContent = (DAY_LABELS[selectedDayOffset] || "この日") + "は休み";
     rosterEl.hidden = true;
   } else {
     emptyEl.hidden = true;
